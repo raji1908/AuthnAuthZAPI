@@ -1,0 +1,121 @@
+### Lifetimes demo: transient IDs differ, scoped IDs match, singleton IDs match (and stay the same across calls)
+GET http://localhost:5080/lifetimes
+
+### OrdersController: valid order -> 200
+POST http://localhost:5080/orders
+Content-Type: application/json
+
+{ "id": 1, "customerEmail": "sam@example.com", "total": 49.99 }
+
+### OrdersController: invalid order -> 400 (validator returns errors)
+POST http://localhost:5080/orders
+Content-Type: application/json
+
+{ "id": 2, "customerEmail": "not-an-email", "total": 0 }
+
+### OrdersController: malformed body -> 400 ProblemDetails ([ApiController] rejects it before the action runs)
+POST http://localhost:5080/orders
+Content-Type: application/json
+
+{ "id": "not-a-number", "customerEmail": "sam@example.com", "total": 10 }
+
+### Admin without key -> 401 (middleware short-circuits)
+GET http://localhost:5080/admin/ping
+
+### Admin with key -> 200
+GET http://localhost:5080/admin/ping
+X-Api-Key: dev-key
+
+### Exception handling middleware -> 500 JSON
+GET http://localhost:5080/boom
+
+############################################################
+# Authentication & authorization
+# 401 = "who are you?" (no/invalid credentials)
+# 403 = "I know who you are, but you're not allowed"
+############################################################
+
+### Login as alice (Admin, premium, adult) -> token
+# @name aliceLogin
+POST http://localhost:5080/auth/login
+Content-Type: application/json
+
+{ "username": "alice", "password": "alice123" }
+
+### Login as bob (User, free plan, under 18) -> token
+# @name bobLogin
+POST http://localhost:5080/auth/login
+Content-Type: application/json
+
+{ "username": "bob", "password": "bob123" }
+
+### Wrong password -> 401
+POST http://localhost:5080/auth/login
+Content-Type: application/json
+
+{ "username": "alice", "password": "wrong" }
+
+### /auth/me without a token -> 401
+GET http://localhost:5080/auth/me
+
+### /auth/me with a garbage token -> 401
+GET http://localhost:5080/auth/me
+Authorization: Bearer not-a-real-token
+
+### /auth/me as alice -> 200, shows the claims from the token
+GET http://localhost:5080/auth/me
+Authorization: Bearer {{aliceLogin.response.body.token}}
+
+### Role policy: alice -> 200
+GET http://localhost:5080/auth/admin
+Authorization: Bearer {{aliceLogin.response.body.token}}
+
+### Role policy: bob -> 403
+GET http://localhost:5080/auth/admin
+Authorization: Bearer {{bobLogin.response.body.token}}
+
+### Claim policy (subscription=premium): bob -> 403
+GET http://localhost:5080/auth/premium
+Authorization: Bearer {{bobLogin.response.body.token}}
+
+### Custom requirement (age >= 18): alice -> 200
+GET http://localhost:5080/auth/adults
+Authorization: Bearer {{aliceLogin.response.body.token}}
+
+### Custom requirement (age >= 18): bob -> 403
+GET http://localhost:5080/auth/adults
+Authorization: Bearer {{bobLogin.response.body.token}}
+
+### API key scheme: valid key -> 200
+GET http://localhost:5080/auth/service
+X-Service-Key: service-key-123
+
+### API key scheme: a JWT doesn't count here, the policy only uses the ApiKey scheme -> 401
+GET http://localhost:5080/auth/service
+Authorization: Bearer {{aliceLogin.response.body.token}}
+
+### Controller: [AllowAnonymous] -> 200 without a token
+GET http://localhost:5080/secure/public
+
+### Controller: class-level [Authorize] without a token -> 401
+GET http://localhost:5080/secure/hello
+
+### Controller: [Authorize(Roles = "Admin")] as bob -> 403
+GET http://localhost:5080/secure/admin
+Authorization: Bearer {{bobLogin.response.body.token}}
+
+### Controller: stacked [Authorize] (Admin AND premium) as alice -> 200
+GET http://localhost:5080/secure/admin-premium
+Authorization: Bearer {{aliceLogin.response.body.token}}
+
+### Resource-based: bob reads his own document -> 200
+GET http://localhost:5080/secure/documents/2
+Authorization: Bearer {{bobLogin.response.body.token}}
+
+### Resource-based: bob reads alice's document -> 403
+GET http://localhost:5080/secure/documents/1
+Authorization: Bearer {{bobLogin.response.body.token}}
+
+### Resource-based: alice is Admin, so she can read bob's document -> 200
+GET http://localhost:5080/secure/documents/2
+Authorization: Bearer {{aliceLogin.response.body.token}}
