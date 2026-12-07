@@ -15,7 +15,7 @@ builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email
 builder.Services.AddSingleton<IEmailSender, ConsoleEmailSender>();   // one for the whole app
 builder.Services.AddScoped<IOrderService, OrderService>();           // one per HTTP request
 builder.Services.AddTransient<IOrderValidator, OrderValidator>();    // new each time requested
-
+builder.Services.AddSingleton<IOrderRepository, OrderRepository>();                 
 // Same class registered with three lifetimes, to see the difference at /lifetimes
 builder.Services.AddTransient<IOperationTransient, Operation>();
 builder.Services.AddScoped<IOperationScoped, Operation>();
@@ -77,16 +77,14 @@ builder.Services.AddAuthorizationBuilder()
 // Handlers for custom requirements are found through DI.
 builder.Services.AddSingleton<IAuthorizationHandler, MinimumAgeHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, DocumentOwnerHandler>();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();   // catches unhandled exceptions and returns a JSON error response
+builder.Services.AddProblemDetails();   // returns ProblemDetails for 400/404/500 errors
 
 var app = builder.Build();
 
 // ---------- 2. Build the request pipeline (ORDER MATTERS) ----------
 // Exception handling goes first so it can catch errors from everything below it.
-app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
-{
-    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-    await context.Response.WriteAsJsonAsync(new { error = "Unexpected error" });
-}));
+app.UseExceptionHandler();
 
 app.UseRequestTiming();   // custom middleware (see Middleware/RequestTimingMiddleware.cs)
 

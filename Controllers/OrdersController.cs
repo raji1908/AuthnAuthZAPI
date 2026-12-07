@@ -21,13 +21,20 @@ public class OrdersController(IOrderService orders) : ControllerBase
     }
 
     [HttpGet("{id:int}")]
-    public IActionResult Get(int id)
+    public async Task<IActionResult> Get(int id)
     {
-        return Ok(new Order()
-        {
-            Id = 101,
-            CustomerEmail = "john.doe@example.com",
-            Total = 100.00m
-        });
+        var result = await orders.Get(id);
+        return result != null && result.Success && result.orders?.Count > 0
+            ? Ok(result.orders[0])
+            : NotFound(new { error = $"Order {id} not found" });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetOrders(int page = 1, int? pageSize = null)
+    {
+        var result = await orders.GetOrders(page, pageSize);
+        return result.Success
+            ? Ok(result)
+            : BadRequest(new { errors = result.Errors });
     }
 }

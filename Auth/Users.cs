@@ -2,7 +2,7 @@ namespace PracticeApi.Auth;
 
 public record LoginRequest(string Username, string Password);
 
-public record AppUser(string Username, string Password, string[] Roles, string Subscription, DateOnly BirthDate);
+public record AppUser(int id, string Username, string Password, string[] Roles, string Subscription, DateOnly BirthDate);
 
 public interface IUserStore
 {
@@ -17,9 +17,9 @@ public class InMemoryUserStore : IUserStore
     private static readonly AppUser[] Users =
     [
         // alice: Admin, premium subscriber, adult
-        new("alice", "alice123", ["Admin", "User"], "premium", new DateOnly(1990, 5, 1)),
+        new(1, "alice", "alice123", ["Admin", "User"], "premium", new DateOnly(1990, 5, 1)),
         // bob: plain User, free plan, under 18
-        new("bob", "bob123", ["User"], "free", new DateOnly(2012, 3, 15)),
+        new(2, "bob", "bob123", ["User"], "free", new DateOnly(2012, 3, 15)),
     ];
 
     public AppUser? Validate(string username, string password) =>
